@@ -22,6 +22,7 @@ resource "aws_resourcegroups_group" "main" {
       TagFilters = [
         { Key = "project", Values = [var.project] },
         { Key = "environment", Values = [var.environment] },
+        { Key = "managed_by", Values = ["terraform"] }, # not the state bucket (managed_by = bootstrap-script)
       ]
     })
   }

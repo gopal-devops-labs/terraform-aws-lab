@@ -1,0 +1,25 @@
+# Where Terraform keeps the state for dev (an object in an S3 bucket).
+#
+# `terraform init` needs these values, but the real file, backend.hcl, is git-ignored,
+# so a fresh clone doesn't have it. Without it, `terraform init` asks for a few of the
+# values and then fails, and `terraform plan` says "Backend initialization required".
+#
+# Get a backend.hcl in one of these ways (see the README, Quick start):
+#   1. Let the bootstrap script write it. It's safe to rerun: it reuses the existing bucket.
+#        ./bootstrap/state-storage.sh setup us-east-2 dev
+#   2. Copy this file to backend.hcl and fill in bucket. To find it:
+#        aws s3api list-buckets --query "Buckets[?starts_with(Name, 'tflab-tfstate-dev-')].Name" --output text
+#   3. Pass the values as -backend-config="name=value" flags instead (that's what CI does).
+#
+# Then: terraform init -backend-config=backend.hcl
+#
+# The bucket name isn't a secret (access needs IAM permissions), but it's kept out of
+# the public repo. The other values are the same for everyone.
+#   encrypt      = true: the state object is encrypted at rest (the bucket encrypts by default too)
+#   use_lockfile = true: Terraform 1.10+ locks the state with a .tflock object next to it,
+#                        so no DynamoDB table is needed
+bucket       = "<tflab-tfstate-dev-use2- + 6 characters; see step 2 above>"
+key          = "dev/terraform-aws-lab.tfstate"
+region       = "us-east-2"
+encrypt      = true
+use_lockfile = true
