@@ -29,10 +29,10 @@ same design, layout and pipeline, rebuilt on AWS.
 
 A hands-on portfolio lab: I developed the Terraform code, the bootstrap scripts
 and the CI/CD pipeline to build this AWS infrastructure, following enterprise
-practices, and tested it end to end. I played both roles: platform engineer
-(the bootstrap and access) and DevOps engineer (the code and the pipeline).
-Built with Claude Code as a pair programmer: I made the design decisions, and
-ran, tested and reviewed every change.
+practices, and tested it end to end from a fresh clone. I played both roles:
+platform engineer (the bootstrap and access) and DevOps engineer (the code and
+the pipeline). Built with Claude Code as a pair programmer: I made the design
+decisions, and ran, tested and reviewed every change.
 
 Shared as is under the [MIT license](LICENSE): fork it and use it freely. It
 isn't maintained for outside contributions, so issues and pull requests are
