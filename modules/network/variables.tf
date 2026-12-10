@@ -18,6 +18,10 @@ variable "security_group_name" {
   description = "Name of the VM's security group"
   type        = string
 }
+variable "availability_zone_id" {
+  description = "Availability zone ID for the subnet, e.g. use2-az1. Zone names (us-east-2a) map to different physical zones in each account; zone IDs are the same everywhere."
+  type        = string
+}
 variable "vpc_cidr" {
   description = "CIDR block for the VPC"
   type        = string

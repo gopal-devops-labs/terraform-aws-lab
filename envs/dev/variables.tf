@@ -20,6 +20,11 @@ variable "vm_image" {
   })
 }
 
+variable "availability_zone_id" {
+  description = "Availability zone ID for the subnet (e.g. use2-az1). List them with: aws ec2 describe-availability-zones --query 'AvailabilityZones[].[ZoneId,ZoneName]' --output text"
+  type        = string
+}
+
 variable "vpc_cidr" {
   description = "CIDR block for the VPC"
   type        = string
