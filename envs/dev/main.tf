@@ -35,6 +35,7 @@ module "network" {
   route_table_name      = local.route_table_name
   security_group_name   = local.security_group_name
   vpc_cidr              = var.vpc_cidr
+  availability_zone_id  = var.availability_zone_id
   allowed_ssh_cidr      = var.allowed_ssh_cidr # from personal.auto.tfvars
 }
 

@@ -28,6 +28,8 @@ resource "aws_network_interface" "vm" {
 }
 
 resource "aws_instance" "linux_vm" {
+  #checkov:skip=CKV_AWS_126: Detailed (1-minute) monitoring costs extra; basic 5-minute metrics are enough for a lab VM
+  #checkov:skip=CKV2_AWS_41: The VM calls no AWS APIs, so an IAM role would only add permissions. Roadmap: a role for SSM Session Manager instead of SSH
   ami           = data.aws_ami.vm.id
   instance_type = var.instance_type
   key_name      = aws_key_pair.admin.key_name

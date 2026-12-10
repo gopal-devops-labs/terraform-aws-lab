@@ -2,6 +2,7 @@
 # internet access until the VPC has an internet gateway and the subnet's route
 # table sends 0.0.0.0/0 to it.
 resource "aws_vpc" "main" {
+  #checkov:skip=CKV2_AWS_11: Lab shortcut. Flow logs cost money for log storage; a production VPC sends them to CloudWatch Logs or S3
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
   enable_dns_hostnames = true
@@ -11,8 +12,8 @@ resource "aws_vpc" "main" {
 resource "aws_subnet" "vm_subnet" {
   vpc_id                  = aws_vpc.main.id
   cidr_block              = local.subnet_cidr
-  availability_zone       = data.aws_availability_zones.available.names[0]
-  map_public_ip_on_launch = false # the VM gets a fixed Elastic IP instead
+  availability_zone_id    = var.availability_zone_id # zone ID, not name: see variables.tf
+  map_public_ip_on_launch = false                    # the VM gets a fixed Elastic IP instead
   tags                    = { Name = var.subnet_name }
 }
 
@@ -39,6 +40,7 @@ resource "aws_route_table_association" "vm_subnet" {
 # Security group: the counterpart of the Azure NSG. It's stateful (replies are
 # allowed automatically) and attaches to the VM's network interface, not the subnet.
 resource "aws_security_group" "vm" {
+  #checkov:skip=CKV2_AWS_5: Attached to the VM's network interface in the linux_vm module, which Checkov can't follow across modules
   name        = var.security_group_name
   description = "SSH from the allowed CIDR only; outbound HTTP and HTTPS for package updates"
   vpc_id      = aws_vpc.main.id
@@ -71,10 +73,6 @@ resource "aws_vpc_security_group_egress_rule" "web" {
 resource "aws_default_security_group" "default" {
   vpc_id = aws_vpc.main.id
   tags   = { Name = "${var.vpc_name}-default-unused" }
-}
-
-data "aws_availability_zones" "available" {
-  state = "available"
 }
 
 locals {
