@@ -1,0 +1,124 @@
+name: terraform-ci
+# Run title in the Actions list: the workflow name, then the PR title
+run-name: "terraform-ci: PR#${{ github.event.pull_request.number }} - ${{ github.event.pull_request.title }}"
+
+# Runs on every pull request to main that touches Terraform code.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "envs/**"
+      - "modules/**"
+      - ".tflint.hcl"
+      - ".github/workflows/terraform-*.yml"
+
+permissions:
+  contents: read            # default for every job: read the code, nothing else
+
+concurrency:                # a new push to the same PR cancels the older run
+  group: terraform-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  TF_VERSION: "1.17.0"
+  TF_IN_AUTOMATION: "true"  # shorter output, no "run terraform apply next" hints
+  TF_INPUT: "false"         # a missing value fails instead of waiting for input
+
+jobs:
+  checks:
+    name: fmt, validate, TFLint, Checkov
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff
+
+      - name: terraform validate (no backend, no AWS access)
+        working-directory: envs/dev
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: v0.66.0
+
+      - name: TFLint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # avoids rate limits when downloading the aws plugin
+        run: |
+          tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
+          tflint --recursive --config "$GITHUB_WORKSPACE/.tflint.hcl" --format compact
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Checkov
+        run: |
+          pip install --quiet checkov==3.4.14
+          checkov -d . --framework terraform --quiet --compact
+
+  plan:
+    name: terraform plan (dev)
+    needs: checks
+    runs-on: ubuntu-latest
+    # PRs from forks get no secrets and no OIDC token, so skip them
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      id-token: write       # lets this job request the OIDC token for AWS
+    defaults:
+      run:
+        working-directory: envs/dev
+    env:
+      TF_VAR_admin_ssh_public_key: ${{ secrets.TF_VAR_admin_ssh_public_key }}
+      TF_VAR_allowed_ssh_cidr: ${{ secrets.TF_VAR_allowed_ssh_cidr }}
+      TFSTATE_BUCKET: ${{ secrets.TFSTATE_BUCKET }}
+      TFSTATE_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: terraform-ci-${{ github.run_id }}
+          mask-aws-account-id: true   # the account ID appears in ARNs in the plan; hide it in the logs
+
+      - name: terraform init (remote state)
+        run: |
+          terraform init \
+            -backend-config="bucket=$TFSTATE_BUCKET" \
+            -backend-config="key=dev/terraform-aws-lab.tfstate" \
+            -backend-config="region=$TFSTATE_REGION" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+
+      - name: terraform plan
+        run: terraform plan -lock-timeout=5m -no-color -out=tfplan
+
+      - name: Plan summary (actions and addresses only; the full plan is in the log)
+        run: |
+          {
+            echo '### terraform plan (dev)'
+            echo '```'
+            terraform show -json tfplan | jq -r '.resource_changes[] | select(.change.actions != ["no-op"]) | "\(.change.actions | join("/"))  \(.address)"'
+            terraform show -no-color tfplan | grep -E '^(Plan:|No changes)' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
